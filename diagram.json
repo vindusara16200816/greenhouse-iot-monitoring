@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "editor": "wokwi",
+  "parts": [
+    {
+      "id": "esp",
+      "type": "wokwi-esp32-devkit-v1",
+      "top": 0,
+      "left": 0
+    },
+    {
+      "id": "potA",
+      "type": "wokwi-potentiometer",
+      "top": 0,
+      "left": 175,
+      "attrs": {
+        "value": "563"
+      }
+    },
+    {
+      "id": "potB",
+      "type": "wokwi-potentiometer",
+      "top": 115,
+      "left": 175,
+      "attrs": {
+        "value": "256"
+      }
+    }
+  ],
+  "connections": [
+    [
+      "potA:SIG",
+      "esp:34",
+      "green",
+      []
+    ],
+    [
+      "potB:SIG",
+      "esp:35",
+      "blue",
+      []
+    ],
+    [
+      "potA:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "potB:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "potA:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "potB:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "esp:TX0",
+      "$serialMonitor:RX",
+      "",
+      []
+    ]
+  ]
+}
