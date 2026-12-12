@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Greenhouse Live</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf3ec;color:#16362d;font:16px system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:24px}header{padding:38px;background:repeating-linear-gradient(125deg,transparent 0 45px,#ffffff0c 46px 47px),linear-gradient(120deg,#113a30,#21684d);color:white;border-radius:24px}h1{font-size:clamp(32px,6vw,59px);margin:0;letter-spacing:-.045em}header p{margin:6px 0;color:#e0f2e1}.toolbar{margin:18px 0;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.toolbar p{margin:0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px}article,section.panel{padding:22px;border:1px solid #d2e0d2;background:white;border-radius:18px}article{box-shadow:0 8px 25px #2346310d}h2,h3{margin:0}.muted,small{color:#4e665b}.badge{display:inline-block;background:#e9efec;color:#365148;padding:5px 11px;border-radius:20px;font-weight:650}.normal .badge{background:#daf1dc;color:#195328}.check-soil .badge{background:#ffedc0;color:#694108}.outdated .badge{background:#ede2fc;color:#523578}.value{font-size:44px;font-weight:750;margin:12px 0 0}.value small{font-size:17px}meter{display:block;width:100%;height:16px;margin:8px 0}meter[hidden]{display:none}.panel{margin-top:16px}.panel p:last-child{margin-bottom:0}#summary{background:#e3f2e3;border-left:5px solid #438259}#summary.alert{background:#fff3d6;border-left-color:#a26817}button,select{font:inherit;border:1px solid #a8c2af;border-radius:9px;padding:8px 12px;background:white;color:#184635}button{cursor:pointer;font-weight:650}.primary{background:#225a43;color:white}a{color:#225a43}footer{margin:18px 0}dialog{width:min(94vw,640px);border:1px solid #bfd0bf;border-radius:18px;padding:22px;color:inherit}dialog::backdrop{background:#11282099}canvas{width:100%;height:auto;margin-top:12px;border:1px solid #dfe7de;border-radius:10px}pre{white-space:pre-wrap;background:#f0f5ef;padding:14px;border-radius:8px}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+</style></head><body><main>
+<header><h1>Greenhouse Live</h1><p>Bench 1 · Two simulated soil moisture inputs</p><p id="clock"></p></header>
+<div class="toolbar"><label>Data mode <select id="mode"><option value="normal">Preview — Both normal</option><option value="low">Preview · Low reading</option><option value="old">Preview · Outdated reading</option><option value="empty">Preview · Waiting for first reading</option></select></label><p id="connection" role="status">Connecting to Node-RED…</p></div>
+<div class="grid" id="cards"></div>
+<section class="panel" id="summary"><h2>Bench status</h2><p id="summaryText"></p><small>Demo scale 0–100 · Check soil below 35 · Outdated after 30 seconds</small></section>
+<section class="panel"><h2>Explain the next check</h2><p class="muted">Rule-based guidance for the readings on screen.</p><button class="primary" id="explain">Show guidance</button><ul id="guidance" hidden></ul></section>
+<section class="panel"><h2>Greenhouse analysis report</h2><div class="actions"><button id="report">Generate report</button><button id="download" hidden>Download report</button></div><pre id="reportText" hidden></pre></section>
+<footer><a href="/api/greenhouse-live">View Node-RED readings API</a></footer>
+<dialog id="chart"><form method="dialog"><button>Close chart</button></form><h2 id="chartTitle"></h2><p id="chartNote"></p><canvas id="plot" width="640" height="250" aria-label="Moisture history and the threshold line" role="img"></canvas><small>Green line · readings. Amber line · demo threshold.</small></dialog>
+</main><script>
+'use strict';
+const byId=id=>document.getElementById(id);
+const ids=['pot-a','pot-b'];
+const names={'pot-a':'Pot A','pot-b':'Pot B'};
+const labels={normal:'Normal','check-soil':'Check soil',outdated:'Reading outdated',waiting:'Waiting',offline:'API unavailable'};
+const history={'pot-a':[],'pot-b':[]};
+const empty=status=>ids.map(id=>({id,value:null,receivedAt:null,status}));
+let live=empty('waiting'), liveState='Connecting to Node-RED…', activeChart=null;
+const mode=byId('mode');
+ids.forEach((id,i)=>{
+ const card=document.createElement('article');
+ card.id=id;
+ card.innerHTML='<h2>'+names[id]+'</h2><p class="muted">'+(i?'Bench centre':'Bench edge')+'</p><span class="badge"></span><p class="value"><span></span> <small></small></p><meter min="0" max="100" aria-label="'+names[id]+' demo moisture"></meter><p class="muted time"></p><button type="button">View chart</button>';
+ card.querySelector('button').onclick=()=>{activeChart=id;byId('chart').showModal();drawChart();};
+ byId('cards').append(card);
+});
+function displayed(){
+ if(mode.value==='live')return live;
+ if(mode.value==='empty')return empty('waiting');
+ const now=Date.now();
+ if(mode.value==='normal')return [{id:'pot-a',value:55,receivedAt:now,status:'normal'},{id:'pot-b',value:45,receivedAt:now,status:'normal'}];
+ return [{id:'pot-a',value:55,receivedAt:now,status:'normal'},{id:'pot-b',value:25,receivedAt:mode.value==='old'?now-45000:now,status:mode.value==='old'?'outdated':'check-soil'}];
+}
+function nextCheck(p){
+ switch(p.status){
+  case 'check-soil':return 'Inspect the growing medium before deciding whether to water.';
+  case 'outdated':return 'Verify the input or connection before acting on the last known value.';
+  case 'waiting':return 'Start Wokwi and wait for the first MQTT update.';
+  case 'offline':return 'Check whether Node-RED is running and the readings API opens.';
+  default:return 'Continue routine monitoring.';
+ }
+}
+function render(){
+ const rows=displayed(), isLive=mode.value==='live';
+ byId('connection').textContent=isLive?liveState:'Scenario preview · example data';
+ for(const p of rows){
+  const card=byId(p.id);
+  card.className=p.status;
+  card.querySelector('.badge').textContent=labels[p.status];
+  card.querySelector('.value span').textContent=p.value??'—';
+  card.querySelector('.value small').textContent=p.value===null?'':p.status==='outdated'?'/ 100 · Last known':'/ 100';
+  card.querySelector('.time').textContent=p.receivedAt?'Received '+new Date(p.receivedAt).toLocaleTimeString():'No reading available';
+  const meter=card.querySelector('meter');
+  meter.hidden=p.value===null || p.status==='outdated';
+  meter.value=p.value??0;
+ }
+ const attention=rows.filter(p=>p.status!=='normal');
+ byId('summary').classList.toggle('alert',attention.length>0);
+ byId('summaryText').textContent=attention.length?attention.map(p=>names[p.id]+' · '+labels[p.status]).join(' | '):'Both pots are within the demo range.';
+ byId('guidance').replaceChildren(...rows.map(p=>{
+  const li=document.createElement('li');
+  li.textContent=names[p.id]+' — '+nextCheck(p);
+  return li;
+ }));
+ if(byId('chart').open)drawChart();
+}
+function drawChart(){
+ const pot=displayed().find(p=>p.id===activeChart);
+ const samples=mode.value==='live'?history[activeChart]:pot.value===null?[]:[pot];
+ byId('chartTitle').textContent=names[activeChart]+' moisture';
+ byId('chartNote').textContent=samples.length===0?'No samples yet.':mode.value==='live'?samples.length+' readings collected in this browser session.':'Example reading for the selected scenario.';
+ const ctx=byId('plot').getContext('2d');
+ ctx.clearRect(0,0,640,250);
+ const y=v=>212-v*1.8;
+ ctx.font='14px system-ui';
+ for(const v of [0,35,100]){
+  ctx.fillStyle='#385147';
+  ctx.fillText(String(v),9,y(v)+5);
+  ctx.strokeStyle=v===35?'#a26817':'#d0ddd1';
+  ctx.beginPath();ctx.moveTo(43,y(v));ctx.lineTo(621,y(v));ctx.stroke();
+ }
+ if(!samples.length)return;
+ const first=samples[0].receivedAt,last=samples.at(-1).receivedAt;
+ const x=t=>first===last?332:48+559*(t-first)/(last-first);
+ ctx.strokeStyle='#27744e';ctx.fillStyle='#27744e';ctx.lineWidth=3;
+ ctx.beginPath();
+ samples.forEach((p,i)=>i?ctx.lineTo(x(p.receivedAt),y(p.value)):ctx.moveTo(x(p.receivedAt),y(p.value)));
+ ctx.stroke();
+ ctx.lineWidth=1;
+ for(const p of samples){ctx.beginPath();ctx.arc(x(p.receivedAt),y(p.value),3,0,Math.PI*2);ctx.fill();}
+}
+async function poll(){
+ try{
+  const res=await fetch('/api/greenhouse-live',{cache:'no-store',signal:AbortSignal.timeout(4000)});
+  if(!res.ok)throw Error('HTTP '+res.status);
+  const data=await res.json();
+  const rows=ids.map(id=>data.pots.find(p=>p.id===id));
+  if(rows.some(p=>!p || !Object.hasOwn(labels,p.status)))throw Error('Unexpected API response');
+  live=rows;
+  for(const p of live){
+   const list=history[p.id];
+   if(Number.isFinite(p.value)&&Number.isFinite(p.receivedAt)&&list.at(-1)?.receivedAt!==p.receivedAt){
+    list.push(p);
+    if(list.length>60)list.shift();
+   }
+  }
+  liveState=live.every(p=>p.status==='waiting')?'API connected · Waiting for Wokwi':'API connected · '+(live.some(p=>['normal','check-soil'].includes(p.status))?'Receiving data':'No fresh readings');
+ }catch{live=empty('offline');liveState='Node-RED API unavailable';}
+ render();
+ setTimeout(poll,1000);
+}
+mode.onchange=()=>{byId('reportText').hidden=true;byId('download').hidden=true;render();};
+byId('explain').onclick=()=>{
+ const el=byId('guidance');el.hidden=!el.hidden;
+ byId('explain').textContent=el.hidden?'Show guidance':'Hide guidance';
+};
+byId('report').onclick=()=>{
+ const lines=displayed().map(p=>names[p.id]+' | '+labels[p.status]+' | '+(p.value===null?'No reading':(p.status==='outdated'?'Last known ': '')+p.value+'/100')+(p.receivedAt?' | Received '+new Date(p.receivedAt).toLocaleString():'')+'\n'+nextCheck(p));
+ byId('reportText').textContent=['Greenhouse bench report',new Date().toLocaleString(),mode.selectedOptions[0].text,'Demo threshold: 35/100. Stale after 30 seconds.',...lines].join('\n\n');
+ byId('reportText').hidden=false;
+ byId('download').hidden=false;
+};
+byId('download').onclick=()=>{
+ const url=URL.createObjectURL(new Blob([byId('reportText').textContent],{type:'text/plain'}));
+ const link=document.createElement('a');link.href=url;link.download='greenhouse-report.txt';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+function tick(){byId('clock').textContent=new Date().toLocaleString();}
+tick();setInterval(tick,1000);render();
+</script></body></html>
+
