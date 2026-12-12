@@ -9,7 +9,7 @@
 <section class="panel" id="summary"><h2>Bench status</h2><p id="summaryText"></p><small>Demo scale 0–100 · Check soil below 35 · Outdated after 30 seconds</small></section>
 <section class="panel"><h2>Explain the next check</h2><p class="muted">Rule-based guidance for the readings on screen.</p><button class="primary" id="explain">Show guidance</button><ul id="guidance" hidden></ul></section>
 <section class="panel"><h2>Greenhouse analysis report</h2><div class="actions"><button id="report">Generate report</button><button id="download" hidden>Download report</button></div><pre id="reportText" hidden></pre></section>
-<footer><a href="/api/greenhouse-live">View Node-RED readings API</a></footer>
+<footer><a href="example-readings.json">View example JSON response</a></footer>
 <dialog id="chart"><form method="dialog"><button>Close chart</button></form><h2 id="chartTitle"></h2><p id="chartNote"></p><canvas id="plot" width="640" height="250" aria-label="Moisture history and the threshold line" role="img"></canvas><small>Green line · readings. Amber line · demo threshold.</small></dialog>
 </main><script>
 'use strict';
@@ -131,4 +131,5 @@ byId('download').onclick=()=>{
 function tick(){byId('clock').textContent=new Date().toLocaleString();}
 tick();setInterval(tick,1000);render();
 </script></body></html>
+
 

@@ -1,0 +1,1 @@
+{"threshold":35,"staleAfterSeconds":30,"pots":[{"id":"pot-a","value":55,"receivedAt":null,"status":"normal"},{"id":"pot-b","value":45,"receivedAt":null,"status":"normal"}],"note":"Illustrative public demo response; not live sensor data."}
